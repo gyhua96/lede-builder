@@ -178,6 +178,11 @@ jobs:
             "$GO_MAKEFILE"
           grep -qx 'GO_VERSION_MAJOR_MINOR:=1.27' "$GO_MAKEFILE"
           grep -qx 'GO_VERSION_PATCH:=3' "$GO_MAKEFILE"
+          # The previous failure proves the reusable Go module cache has
+          # incomplete module trees.  Purge the cache as one unit: Go caches
+          # extracted modules and zip metadata separately, so deleting only
+          # selected directories can leave an invalid mixed state.
+          rm -rf dl/go-mod-cache tmp/go-build
           make download -j8 || make download -j1 V=s
           find dl -size -1024c -exec ls -l {} \;
           find dl -size -1024c -exec rm -f {} \;
