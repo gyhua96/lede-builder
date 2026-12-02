@@ -163,14 +163,22 @@ jobs:
       - name: 8. 预下载依赖包 (Download Package Dependencies)
         run: |
           cd $LEDE_PATH
+          # passwall_packages/main currently ships GeoView 0.2.9 (Go 1.25)
+          # and Xray-core 26.11.9 (Go 1.27). Make the selected compiler
+          # explicit before downloading/building any Go package.
+          GO_MAKEFILE="feeds/packages/lang/golang/golang/Makefile"
+          if [ ! -f "$GO_MAKEFILE" ] || ! grep -q 'BOOTSTRAP_1_24_SOURCE' "$GO_MAKEFILE"; then
+            echo "[-] Expected modern Go recipe not found: $GO_MAKEFILE" >&2
+            exit 1
+          fi
+          sed -i -E \
+            -e 's/^GO_VERSION_MAJOR_MINOR:=.*/GO_VERSION_MAJOR_MINOR:=1.27/' \
+            -e 's/^GO_VERSION_PATCH:=.*/GO_VERSION_PATCH:=3/' \
+            -e 's/^PKG_HASH:=.*/PKG_HASH:=6e7749035cf360f06b2575d162ea79df9fda8ef671889e5c375f8e50777f26bb/' \
+            "$GO_MAKEFILE"
+          grep -qx 'GO_VERSION_MAJOR_MINOR:=1.27' "$GO_MAKEFILE"
+          grep -qx 'GO_VERSION_PATCH:=3' "$GO_MAKEFILE"
           make download -j8 || make download -j1 V=s
-          # The OpenWrt download cache also contains Go module ZIPs.  A module
-          # checksum does not prove its extracted cache directory is complete;
-          # remove only GeoView's three known-corrupt module trees before build.
-          rm -rf dl/go-mod-cache/github.com/sagernet/sing@v0.8.9 \
-                 dl/go-mod-cache/google.golang.org/protobuf@v1.36.11 \
-                 dl/go-mod-cache/cache/download/github.com/sagernet/sing/@v/v0.8.9.* \
-                 dl/go-mod-cache/cache/download/google.golang.org/protobuf/@v/v1.36.11.*
           find dl -size -1024c -exec ls -l {} \;
           find dl -size -1024c -exec rm -f {} \;
 
