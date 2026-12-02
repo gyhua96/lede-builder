@@ -164,6 +164,13 @@ jobs:
         run: |
           cd $LEDE_PATH
           make download -j8 || make download -j1 V=s
+          # The OpenWrt download cache also contains Go module ZIPs.  A module
+          # checksum does not prove its extracted cache directory is complete;
+          # remove only GeoView's three known-corrupt module trees before build.
+          rm -rf dl/go-mod-cache/github.com/sagernet/sing@v0.8.9 \
+                 dl/go-mod-cache/google.golang.org/protobuf@v1.36.11 \
+                 dl/go-mod-cache/cache/download/github.com/sagernet/sing/@v/v0.8.9.* \
+                 dl/go-mod-cache/cache/download/google.golang.org/protobuf/@v/v1.36.11.*
           find dl -size -1024c -exec ls -l {} \;
           find dl -size -1024c -exec rm -f {} \;
 
