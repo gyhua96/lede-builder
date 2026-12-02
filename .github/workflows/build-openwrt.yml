@@ -131,6 +131,17 @@ jobs:
             ./scripts/feeds update -a && break || { echo "[$i/3] Feeds 更新重试中..."; sleep 5; }
           done
           ./scripts/feeds install -a
+          # PassWall2 currently declares geoview as an unconditional LuCI dependency.
+          # This image intentionally builds only Xray-Core, so remove that optional
+          # geo-query utility after feed installation and before make defconfig.
+          PASSWALL2_MAKEFILE="feeds/passwall2/luci-app-passwall2/Makefile"
+          if [ -f "$PASSWALL2_MAKEFILE" ]; then
+            sed -i 's/+geoview[[:space:]]*//' "$PASSWALL2_MAKEFILE"
+            ! grep -qE '^[[:space:]]*\+geoview([[:space:]\]|$)' "$PASSWALL2_MAKEFILE"
+          else
+            echo "[-] Missing $PASSWALL2_MAKEFILE" >&2
+            exit 1
+          fi
           # 二次拦截：阻断 coremark 安装时生成的定时跑分脚本与 crontab 任务
           if [ -d feeds/packages/utils/coremark ]; then
             find feeds/packages/utils/coremark -type f -exec sed -i '/crontab/d' {} + 2>/dev/null || true
