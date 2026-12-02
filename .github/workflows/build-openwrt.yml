@@ -137,7 +137,7 @@ jobs:
           PASSWALL2_MAKEFILE="feeds/passwall2/luci-app-passwall2/Makefile"
           if [ -f "$PASSWALL2_MAKEFILE" ]; then
             sed -i 's/+geoview[[:space:]]*//' "$PASSWALL2_MAKEFILE"
-            ! grep -qE '^[[:space:]]*\+geoview([[:space:]\]|$)' "$PASSWALL2_MAKEFILE"
+            ! grep -qF "+geoview" "$PASSWALL2_MAKEFILE"
           else
             echo "[-] Missing $PASSWALL2_MAKEFILE" >&2
             exit 1
