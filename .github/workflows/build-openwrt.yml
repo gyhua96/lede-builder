@@ -8,7 +8,7 @@ on:
         required: true
         default: 'jdcloud_re-ss-01'
       lede_ref:
-        description: 'LEDE 上游分支名、Tag 或 Commit SHA（留空：K2P 固定已验证的 5.10 提交；其他目标使用 master）'
+        description: 'LEDE 上游分支名、Tag 或 Commit SHA（留空：JDCloud/K2P 默认固定已验证的 cc4d5400 提交；其他目标使用 master）'
         required: false
         default: ''
       custom_ip:
@@ -24,7 +24,7 @@ on:
         required: false
         default: '1234567890'
       custom_wifi_11r:
-        description: '仅 K2P：启用 5GHz 802.11r FT（新版 mt76/firmware；默认开启）'
+        description: '启用 5GHz 802.11r FT 快速漫游（JDCloud/K2P 均适用；默认开启）'
         required: false
         type: choice
         default: '1'
@@ -54,7 +54,7 @@ on:
 
 env:
   REPO_URL: https://github.com/coolsnowwolf/lede.git
-  LEDE_REF: ${{ github.event.inputs.lede_ref || (github.event.inputs.target_seed == 'phicomm_k2p' && 'cc4d5400d29734c1133423b1e45258fcb0dddf8d' || 'master') }}
+  LEDE_REF: ${{ github.event.inputs.lede_ref || ((github.event.inputs.target_seed == 'phicomm_k2p' || github.event.inputs.target_seed == 'jdcloud_re-ss-01' || github.event.inputs.target_seed == '') && 'cc4d5400d29734c1133423b1e45258fcb0dddf8d' || 'master') }}
   TARGET_SEED: ${{ github.event.inputs.target_seed || 'jdcloud_re-ss-01' }}
   CONFIG_FILE: config/${{ github.event.inputs.target_seed || 'jdcloud_re-ss-01' }}.seed.config
   CUSTOM_SCRIPT: custom/${{ github.event.inputs.target_seed || 'jdcloud_re-ss-01' }}.sh

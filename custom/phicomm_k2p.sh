@@ -227,7 +227,7 @@ if [ -f /etc/config/wireless ]; then
 			uci set wireless.\${iface}.rrm_neighbor_report='1'
 			uci set wireless.\${iface}.rrm_beacon_report='1'
 			uci set wireless.\${iface}.bss_transition='1'
-			uci set wireless.\${iface}.wnm_sleep_mode='1'
+			uci set wireless.\${iface}.wnm_sleep_mode='0'
 
 			# 新版 mt76/firmware 上的 802.11r；使用 over-the-air FT，避免 FT over DS 依赖。
 			uci set wireless.\${iface}.ieee80211r='${CUSTOM_WIFI_11R}'

@@ -27,15 +27,14 @@
 1. **默认管理 IP**：`10.0.0.1`（子网掩码：`255.255.255.0`）。
 2. **默认无线网络与防休眠掉线**：
    - WiFi 默认开启（`disabled=0`），SSID 默认为 `LEDE-WIFI`（5G 频段自动带 `_5G` 后缀）。
-   - **5G 信道调优**：K2P 默认锁定高频 **149 信道**（80MHz，5775MHz）；应在刷机前结合现场扫描结果确认没有同频干扰。
+   - **5G 信道与漫游调优**：JDCloud 默认锁定 **48 信道**（HE80，非 DFS），K2P 默认锁定 **149 信道**（VHT80），两者天然错开同频干扰；仅在 5 GHz 开启 802.11k/v/r（over-the-air FT、`ft_over_ds=0`、`wnm_sleep_mode=0`、共享 `mobility_domain=e4a1`），并统一合入 FT PTK 延迟下装补丁；2.4 GHz 保持纯 WPA2-PSK。
    - 默认使用 `psk2` 加密，密码为 `1234567890`（支持在 Workflow 中自定义或留空设为无密码）。
    - **防待机掉线调优**：禁用低应答暴力断开（`disassoc_low_ack=0`）、开启跳过空闲轮询探测（`skip_inactivity_poll=1`）、离线超时放宽至 10 分钟（`max_inactivity=600`），根治手机息屏待机断网。
-3. **WAN 口支持 PPPoE / DHCP 与防掉线心跳**：
-   - 默认通过 DHCP 上网。
-   - 在 Actions 触发或运行时传入 `wan_proto=pppoe` 以及宽带账号密码，即可直接刷机自动拨号。
-   - **PPPoE 稳定性加固**：预设 `keepalive='5 5'`（放宽 LCP 心跳，容忍 25 秒抖动，根治每 30~80 分钟整网短暂掉线）。
+3. **WAN 口支持 PPPoE / DHCP 与千兆硬件卸载协同**：
+   - 默认通过 DHCP 上网；在 Actions 中传入 `wan_proto=pppoe` 及宽带账号密码即可刷机自动拨号，预设 `keepalive='5 5'`。
+   - **QCA NSS 千兆硬件卸载**：JDCloud 保留 `CONFIG_KERNEL_DEBUG_FS=y` 供 `qca-nss-ecm` 正常设置 `accel_delay_pkts=24` 与 Wi-Fi 重定向，同时关闭与之冲突的 `firewall4` 软件/硬件 `flow_offloading` 与树外 `fullcone` NAT，避免与 Passwall2 产生卸载冲突。
 4. **IPv6 协议栈防假死优化**：
-   - 缩短路由通告周期至 `ra_mininterval='10'`、`ra_maxinterval='30'`，关闭严格源路由过滤（`sourcefilter='0'`），彻底解决运营商换前缀后手机显示满格却“无网转圈”问题。
+   - 调整路由通告周期至 `ra_mininterval='30'`、`ra_maxinterval='90'`，关闭严格源路由过滤（`sourcefilter='0'`），在避免高频组播唤醒无线终端的同时解决运营商换前缀后无网转圈问题。
 5. **Passwall2 游戏与未分类对局流量直连**：
    - 预设 `default_node='_direct'` 与 `ProxyGame='_direct'`，未识别与游戏流量一律走本地超低延迟直连，绝不绕道海外代理，根治游戏对局跳 100+ms/掉线。
 6. **彻底去除 CoreMark 跑分与定时任务**：
