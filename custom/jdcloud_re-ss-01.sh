@@ -267,15 +267,25 @@ if [ -f /etc/config/wireless ]; then
 	/sbin/wifi reload 2>/dev/null || true
 fi
 
-# 7. Passwall2 分流策略调优：未分类与游戏流量全面国内直连，严格关闭本机代理
+# 7. Passwall2 分流策略与防高负载卡死调优：
+#    - 未分类与游戏流量直连、关闭本机代理、开启直连 IP 写入 nftset 以走 QCA NSS 硬件卸载
+#    - UDP 仅转发 53 端口，避免 QUIC/BT-uTP 高并发打爆用户态 Xray 与 CPU
+#    - 限制 Xray Go 堆上限与核心数，预留 1 核给内核转发/PPPoE/Wi-Fi 管理面，杜绝高负载卡死
 if [ -f /etc/config/passwall2 ]; then
 	uci -q batch <<-UCI_PW
 		set passwall2.rulenode.default_node='_direct'
 		set passwall2.rulenode.ProxyGame='_direct'
+		set passwall2.rulenode.write_ipset_direct='1'
+		set passwall2.rulenode.enable_geoview_ip='1'
 		set passwall2.@global[0].localhost_proxy='0'
+		set passwall2.@global_forwarding[0].udp_redir_ports='53'
 		delete passwall2.@global_forwarding[0].tcp_no_redir_ports
 	UCI_PW
 	uci commit passwall2
+fi
+
+if [ -f /etc/init.d/passwall2 ] && ! grep -q "GOMEMLIMIT=" /etc/init.d/passwall2; then
+	awk '/^STOP=/{print; print "export GOMEMLIMIT=110MiB"; print "export GOGC=40"; print "export GOMAXPROCS=3"; next} {print}' /etc/init.d/passwall2 > /tmp/passwall2.init && mv /tmp/passwall2.init /etc/init.d/passwall2 && chmod +x /etc/init.d/passwall2
 fi
 
 # 8. 对齐 SSH Banner 版本信息
@@ -296,30 +306,45 @@ if [ -f /etc/config/nlbwmon ]; then
 	uci commit nlbwmon
 fi
 
-# 11. 系统网络内核参数调优 (扩容半连接队列与网络队列，调优 Swap 与缓存回收)
-cat << 'SYSCTL_EOF' > /etc/sysctl.d/99-network-stability.conf
+# 11. 系统网络与内存防卡死内核参数调优（zz- 前缀确保晚于 qca-nss-drv.conf 生效）
+rm -f /etc/sysctl.d/99-network-stability.conf
+cat << 'SYSCTL_EOF' > /etc/sysctl.d/zz-99-network-stability.conf
 net.ipv4.tcp_max_syn_backlog=2048
 net.core.netdev_max_backlog=2048
-# 仅在内存极度吃紧时才使用 Swap
-vm.swappiness=1
-# 激进回收无用的 inode 与 dentry 文件系统缓存，防止 PageCache 占死内存
+# 预留 16MB 原子内存，保护 ath11k / nss-dp DMA 分配不卡死
+vm.min_free_kbytes=16384
+# 配合 ZRAM 压缩内存交换，避免高负载下过早回收或颠簸
+vm.swappiness=20
+# 适度回收 inode 与 dentry 缓存，防止 PageCache 占死内存
 vm.vfs_cache_pressure=150
+# 限制单条 Socket 缓冲上限，防止多线程代理下载吃光不可换出内核内存
+net.core.rmem_max=1048576
+net.core.wmem_max=1048576
+net.ipv4.tcp_rmem=4096 65536 1048576
+net.ipv4.tcp_wmem=4096 65536 1048576
+# 控制 conntrack 上限与超时，防止高并发下载撑爆连接表
+net.netfilter.nf_conntrack_max=32768
+net.netfilter.nf_conntrack_tcp_timeout_established=1800
+net.netfilter.nf_conntrack_udp_timeout=30
+net.netfilter.nf_conntrack_udp_timeout_stream=60
+# 扩容 NSS 硬件连接表（覆盖默认 4096）
+dev.nss.ipv4cfg.ipv4_conn=8192
+dev.nss.ipv6cfg.ipv6_conn=8192
 SYSCTL_EOF
-sysctl -p /etc/sysctl.d/99-network-stability.conf 2>/dev/null || true
+sysctl -e -p /etc/sysctl.d/zz-99-network-stability.conf 2>/dev/null || true
 
-# 12. 利用 eMMC /overlay 空间创建并激活 512MB Swap 虚拟内存 (使用 dd 避免 F2FS unwritten extents 导致 swapon 失败)
-if [ ! -f /overlay/swapfile ] && [ -d /overlay ]; then
-	avail_kb=\$(df -k /overlay | awk 'NR==2 {print \$4}')
-	if [ -n "\$avail_kb" ] && [ "\$avail_kb" -gt 819200 ]; then
-		dd if=/dev/zero of=/overlay/swapfile bs=1M count=512 2>/dev/null
-		chmod 600 /overlay/swapfile
-		mkswap /overlay/swapfile 2>/dev/null
-		swapon /overlay/swapfile 2>/dev/null || true
-	fi
+# 12. 启用 ZRAM 内存压缩交换（128MB）并清理旧版慢速 eMMC Swapfile（防止 Go GC 触发 eMMC 交换颠簸死锁）
+if [ -f /overlay/swapfile ]; then
+	swapoff /overlay/swapfile 2>/dev/null || true
+	rm -f /overlay/swapfile 2>/dev/null || true
 fi
-
-if [ -f /etc/rc.local ] && ! grep -q "swapfile" /etc/rc.local; then
-	sed -i '/exit 0/i [ -f /overlay/swapfile ] && swapon /overlay/swapfile 2>/dev/null' /etc/rc.local
+if [ -f /etc/rc.local ]; then
+	sed -i '/\/overlay\/swapfile/d' /etc/rc.local 2>/dev/null || true
+fi
+uci -q set system.@system[0].zram_size_mb='128'
+uci commit system
+if [ -x /etc/init.d/zram ]; then
+	/etc/init.d/zram enable 2>/dev/null || true
 fi
 
 # 13. 彻底清理与阻断 CoreMark 定时跑分任务

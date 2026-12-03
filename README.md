@@ -35,14 +35,14 @@
    - **QCA NSS 千兆硬件卸载**：JDCloud 保留 `CONFIG_KERNEL_DEBUG_FS=y` 供 `qca-nss-ecm` 正常设置 `accel_delay_pkts=24` 与 Wi-Fi 重定向，同时关闭与之冲突的 `firewall4` 软件/硬件 `flow_offloading` 与树外 `fullcone` NAT，避免与 Passwall2 产生卸载冲突。
 4. **IPv6 协议栈防假死优化**：
    - 调整路由通告周期至 `ra_mininterval='30'`、`ra_maxinterval='90'`，关闭严格源路由过滤（`sourcefilter='0'`），在避免高频组播唤醒无线终端的同时解决运营商换前缀后无网转圈问题。
-5. **Passwall2 游戏与未分类对局流量直连**：
-   - 预设 `default_node='_direct'` 与 `ProxyGame='_direct'`，未识别与游戏流量一律走本地超低延迟直连，绝不绕道海外代理，根治游戏对局跳 100+ms/掉线。
+5. **Passwall2 分流与防高负载卡死调优**：
+   - 预设 `default_node='_direct'`、`ProxyGame='_direct'`、`write_ipset_direct='1'`、`enable_geoview_ip='1'` 与 `udp_redir_ports='53'`，直连流量直接走 QCA NSS 千兆硬件卸载，避免 QUIC/BT-uTP 洪泛 Xray；同时向 `/etc/init.d/passwall2` 注入 `GOMEMLIMIT=110MiB`、`GOGC=40`、`GOMAXPROCS=3`，预留 1 核给内核控制面。
 6. **彻底去除 CoreMark 跑分与定时任务**：
    - 配置与构建全链路阻断 `coremark`，清除其开机与凌晨 4 点定时触发的 CPU 满载跑分任务。
-7. **内存防崩溃保护 (Swap)**：
-   - 首次开机时自动利用 `/overlay` 空间生成并激活 512MB 虚拟内存（`/overlay/swapfile`），持久化注入 `/etc/rc.local` 开机自启，彻底杜绝 Passwall/Xray 高并发下的 OOM 闪退崩溃。
-8. **内核网络队列调优**：
-   - 预设 `net.ipv4.tcp_max_syn_backlog=2048` 与 `net.core.netdev_max_backlog=2048`，解决本地 DNS (端口 2004) 高并发 SYN flood 丢包与网页白屏卡顿。
+7. **内存防崩溃与防交换颠簸保护 (ZRAM)**：
+   - 启用 128MB `zram-swap` 内存压缩交换并弃用慢速 eMMC `/overlay/swapfile`，避免高并发下载时 Go GC 触发 eMMC 交换颠簸导致整机假死。
+8. **内核网络与 NSS 连接表调优**：
+   - 通过 `/etc/sysctl.d/zz-99-network-stability.conf` 预留 `vm.min_free_kbytes=16384`、限制单 Socket 缓冲至 1MB、收紧 conntrack 超时并将 `dev.nss.ipv4cfg.ipv4_conn` / `ipv6_conn` 扩容至 `8192`。
 9. **插件源定制**：
    - 移除原仓库自带的 `helloworld` 源。
    - 自动集成官方 `passwall_packages` 与 `passwall2` 软件源。
