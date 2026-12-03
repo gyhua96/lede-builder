@@ -156,36 +156,17 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.LEDE_PATH }}/dl
-          key: ${{ runner.os }}-openwrt-dl-${{ hashFiles(env.CONFIG_FILE) }}
+          key: ${{ runner.os }}-openwrt-dl-v2-${{ env.TARGET_SEED }}-${{ hashFiles(env.CONFIG_FILE) }}
           restore-keys: |
-            ${{ runner.os }}-openwrt-dl-
+            ${{ runner.os }}-openwrt-dl-v2-${{ env.TARGET_SEED }}-
 
       - name: 8. 预下载依赖包 (Download Package Dependencies)
         run: |
           cd $LEDE_PATH
-          # passwall_packages/main currently ships GeoView 0.2.9 (Go 1.25)
-          # and Xray-core 26.11.9 (Go 1.27). Make the selected compiler
-          # explicit before downloading/building any Go package.
-          GO_MAKEFILE="feeds/packages/lang/golang/golang/Makefile"
-          if [ ! -f "$GO_MAKEFILE" ] || ! grep -q 'BOOTSTRAP_1_24_SOURCE' "$GO_MAKEFILE"; then
-            echo "[-] Expected modern Go recipe not found: $GO_MAKEFILE" >&2
-            exit 1
-          fi
-          sed -i -E \
-            -e 's/^GO_VERSION_MAJOR_MINOR:=.*/GO_VERSION_MAJOR_MINOR:=1.27/' \
-            -e 's/^GO_VERSION_PATCH:=.*/GO_VERSION_PATCH:=3/' \
-            -e 's/^PKG_HASH:=.*/PKG_HASH:=6e7749035cf360f06b2575d162ea79df9fda8ef671889e5c375f8e50777f26bb/' \
-            "$GO_MAKEFILE"
-          grep -qx 'GO_VERSION_MAJOR_MINOR:=1.27' "$GO_MAKEFILE"
-          grep -qx 'GO_VERSION_PATCH:=3' "$GO_MAKEFILE"
-          # The previous failure proves the reusable Go module cache has
-          # incomplete module trees.  Purge the cache as one unit: Go caches
-          # extracted modules and zip metadata separately, so deleting only
-          # selected directories can leave an invalid mixed state.
-          rm -rf dl/go-mod-cache tmp/go-build
           make download -j8 || make download -j1 V=s
-          find dl -size -1024c -exec ls -l {} \;
-          find dl -size -1024c -exec rm -f {} \;
+          # 仅清理 dl/ 顶层下载失败的残缺源码包，避免递归进入 dl/go-mod-cache 误删 <1KB 的 .go/.mod 文件
+          find dl -maxdepth 1 -type f -size -1024c -exec ls -l {} \;
+          find dl -maxdepth 1 -type f -size -1024c -exec rm -f {} \;
 
       - name: 9. 编译固件 (Compile Firmware)
         id: compile
