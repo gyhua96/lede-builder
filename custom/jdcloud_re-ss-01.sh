@@ -347,7 +347,12 @@ if [ -x /etc/init.d/zram ]; then
 	/etc/init.d/zram enable 2>/dev/null || true
 fi
 
-# 13. 彻底清理与阻断 CoreMark 定时跑分任务
+# 13. 启用高通硬件看门狗业务接管服务（卡死或核心面长期无响应时自动硬复位）
+if [ -x /etc/init.d/hw-watchdog ]; then
+	/etc/init.d/hw-watchdog enable 2>/dev/null || true
+fi
+
+# 14. 彻底清理与阻断 CoreMark 定时跑分任务
 sed -i '/coremark/d' /etc/crontabs/root 2>/dev/null || true
 rm -f /etc/coremark.sh /etc/uci-defaults/xxx-coremark 2>/dev/null || true
 
@@ -355,5 +360,136 @@ exit 0
 EOF
 
 chmod +x "${SETTING_SCRIPT}"
-echo "[✓] 京东云 AX1800 Pro 自定义启动配置注入成功: ${SETTING_SCRIPT}"
+
+# ------------------------------------------------------------------------------
+# 5. 注入高通硬件看门狗健康接管服务 (/usr/sbin/hw-watchdog.sh + /etc/init.d/hw-watchdog)
+#    开机 120 秒后从 procd 接管 /dev/watchdog：
+#    - 彻底卡死/调度饿死/I/O 僵死时，30 秒未喂狗由 QCOM_WDT 直接硬复位
+#    - ubus/netifd/br-lan 连续 3 分钟无响应时，sync 后主动停止喂狗触发硬复位
+#    - 服务正常停止或 sysupgrade 时，自动 magicclose 并安全交还 procd
+# ------------------------------------------------------------------------------
+WDT_BIN_DIR="${TARGET_DIR}/files/usr/sbin"
+WDT_INIT_DIR="${TARGET_DIR}/files/etc/init.d"
+mkdir -p "${WDT_BIN_DIR}" "${WDT_INIT_DIR}"
+
+cat << 'WDT_SH_EOF' > "${WDT_BIN_DIR}/hw-watchdog.sh"
+#!/bin/sh
+# Hardware Watchdog Health Feeder for JDCloud RE-SS-01 (QCOM_WDT)
+
+WDT_DEV="/dev/watchdog"
+BOOT_GRACE_SEC=120
+CHECK_INTERVAL=10
+MAX_FAILS=18
+WDT_OWNED=0
+
+log_msg() {
+	logger -t hw-watchdog "$1" 2>/dev/null || true
+}
+
+handback_procd() {
+	if [ "$WDT_OWNED" -eq 1 ]; then
+		printf 'V' >&3 2>/dev/null || true
+		exec 3>&- 2>/dev/null || true
+		WDT_OWNED=0
+	fi
+	ubus call system watchdog '{"magicclose":false,"stop":false}' >/dev/null 2>&1 || true
+}
+
+cleanup() {
+	log_msg "Stopping hw-watchdog, handing /dev/watchdog back to procd"
+	handback_procd
+	exit 0
+}
+
+trap cleanup TERM INT
+
+[ -c "$WDT_DEV" ] || {
+	log_msg "Watchdog device $WDT_DEV not found, exiting"
+	exit 0
+}
+
+# 开机保护期：前 120 秒由 procd 正常喂狗，避免启动阶段误触发重启
+while :; do
+	up_sec=$(awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 0)
+	[ "$up_sec" -ge "$BOOT_GRACE_SEC" ] && break
+	sleep 5
+done
+
+# 从 procd 平滑接管 /dev/watchdog
+ubus call system watchdog '{"magicclose":true,"stop":true}' >/dev/null 2>&1 || {
+	log_msg "Failed to request watchdog release from procd, exiting"
+	exit 1
+}
+
+if ! exec 3>"$WDT_DEV"; then
+	log_msg "Failed to open $WDT_DEV, restoring procd watchdog"
+	handback_procd
+	exit 1
+fi
+WDT_OWNED=1
+printf 'X' >&3 2>/dev/null || true
+log_msg "Took over $WDT_DEV from procd (interval=${CHECK_INTERVAL}s, max_fails=${MAX_FAILS})"
+
+run_timed() {
+	if command -v timeout >/dev/null 2>&1; then
+		timeout 5 "$@"
+	else
+		"$@"
+	fi
+}
+
+check_health() {
+	# 1. /tmp 可写（验证调度与内存基本可用）
+	printf '%s\n' "$(date +%s)" > /tmp/.hw-watchdog.hb 2>/dev/null || return 1
+	# 2. ubus + netifd 响应正常
+	run_timed ubus -t 4 call network.interface.lan status >/dev/null 2>&1 || return 1
+	# 3. br-lan 处于 UP 状态（仅检查网桥自身，不因拔掉网线或外网断网误判）
+	ip link show br-lan 2>/dev/null | grep -q 'UP' || return 1
+	return 0
+}
+
+fail_count=0
+while :; do
+	if check_health; then
+		if [ "$fail_count" -gt 0 ]; then
+			log_msg "System health recovered after ${fail_count} failed checks"
+		fi
+		fail_count=0
+		printf 'X' >&3 2>/dev/null || true
+	else
+		fail_count=$((fail_count + 1))
+		log_msg "Health check failed (${fail_count}/${MAX_FAILS})"
+		if [ "$fail_count" -ge "$MAX_FAILS" ]; then
+			log_msg "Persistent failure reached threshold; syncing and halting watchdog feed for hardware reset"
+			echo "<3>hw-watchdog: persistent health failure, triggering QCOM_WDT hardware reset" > /dev/kmsg 2>/dev/null || true
+			run_timed sync 2>/dev/null || true
+			# 保持 fd 3 打开且不写 'V'，约 30 秒后由 QCOM_WDT 硬件直接复位
+			sleep 60
+		else
+			printf 'X' >&3 2>/dev/null || true
+		fi
+	fi
+	sleep "$CHECK_INTERVAL"
+done
+WDT_SH_EOF
+chmod +x "${WDT_BIN_DIR}/hw-watchdog.sh"
+
+cat << 'WDT_INIT_EOF' > "${WDT_INIT_DIR}/hw-watchdog"
+#!/bin/sh /etc/rc.common
+
+START=99
+STOP=10
+USE_PROCD=1
+
+start_service() {
+	[ -c /dev/watchdog ] || return 0
+	procd_open_instance
+	procd_set_param command /usr/sbin/hw-watchdog.sh
+	procd_set_param respawn 3600 5 5
+	procd_close_instance
+}
+WDT_INIT_EOF
+chmod +x "${WDT_INIT_DIR}/hw-watchdog"
+
+echo "[✓] 京东云 AX1800 Pro 自定义启动配置与硬件看门狗注入成功: ${SETTING_SCRIPT}"
 echo "=========================================================="

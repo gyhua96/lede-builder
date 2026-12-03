@@ -41,8 +41,9 @@
    - 配置与构建全链路阻断 `coremark`，清除其开机与凌晨 4 点定时触发的 CPU 满载跑分任务。
 7. **内存防崩溃与防交换颠簸保护 (ZRAM)**：
    - 启用 128MB `zram-swap` 内存压缩交换并弃用慢速 eMMC `/overlay/swapfile`，避免高并发下载时 Go GC 触发 eMMC 交换颠簸导致整机假死。
-8. **内核网络与 NSS 连接表调优**：
+8. **内核网络、NSS 连接表与硬件看门狗兜底**：
    - 通过 `/etc/sysctl.d/zz-99-network-stability.conf` 预留 `vm.min_free_kbytes=16384`、限制单 Socket 缓冲至 1MB、收紧 conntrack 超时并将 `dev.nss.ipv4cfg.ipv4_conn` / `ipv6_conn` 扩容至 `8192`。
+   - 预置 `/etc/init.d/hw-watchdog` 服务：开机 120 秒后平滑接管 `procd` 的高通硬件看门狗 `/dev/watchdog`，每 10 秒校验调度/`ubus`/`netifd`/`br-lan` 健康；彻底卡死 30 秒内或核心面连续异常 3 分钟时自动触发硬件硬复位，服务停止或升级时自动安全交还 `procd`。
 9. **插件源定制**：
    - 移除原仓库自带的 `helloworld` 源。
    - 自动集成官方 `passwall_packages` 与 `passwall2` 软件源。
