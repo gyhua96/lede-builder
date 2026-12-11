@@ -29,14 +29,14 @@
    - WiFi 默认开启（`disabled=0`），SSID 默认为 `LEDE-WIFI`（5G 频段自动带 `_5G` 后缀）。
    - **5G 信道与漫游调优**：JDCloud 默认锁定 **48 信道**（HE80，非 DFS），K2P 默认锁定 **149 信道**（VHT80），两者天然错开同频干扰；仅在 5 GHz 开启 802.11k/v/r（over-the-air FT、`ft_over_ds=0`、`wnm_sleep_mode=0`、共享 `mobility_domain=e4a1`），并统一合入 FT PTK 延迟下装补丁；2.4 GHz 保持纯 WPA2-PSK。
    - 默认使用 `psk2` 加密，密码为 `1234567890`（支持在 Workflow 中自定义或留空设为无密码）。
-   - **防待机掉线调优**：禁用低应答暴力断开（`disassoc_low_ack=0`）、开启跳过空闲轮询探测（`skip_inactivity_poll=1`）、离线超时放宽至 10 分钟（`max_inactivity=600`），根治手机息屏待机断网。
+   - **防待机掉线调优**：禁用低应答暴力断开（`disassoc_low_ack=0`）、保留空闲轮询探测（`skip_inactivity_poll=0`，超时先发 Null Data 探测确认真实掉线而非直接强踢休眠终端）、5G 离线超时 5 分钟 / 2.4G 放宽至 10 分钟（`max_inactivity=300/600`），根治机顶盒/音箱/手机息屏待机被踢断网。
 3. **WAN 口支持 PPPoE / DHCP 与千兆硬件卸载协同**：
    - 默认通过 DHCP 上网；在 Actions 中传入 `wan_proto=pppoe` 及宽带账号密码即可刷机自动拨号，预设 `keepalive='5 5'`。
    - **QCA NSS 千兆硬件卸载**：JDCloud 保留 `CONFIG_KERNEL_DEBUG_FS=y` 供 `qca-nss-ecm` 正常设置 `accel_delay_pkts=24` 与 Wi-Fi 重定向，同时关闭与之冲突的 `firewall4` 软件/硬件 `flow_offloading` 与树外 `fullcone` NAT，避免与 Passwall2 产生卸载冲突。
 4. **IPv6 协议栈防假死优化**：
    - 调整路由通告周期至 `ra_mininterval='30'`、`ra_maxinterval='90'`，关闭严格源路由过滤（`sourcefilter='0'`），在避免高频组播唤醒无线终端的同时解决运营商换前缀后无网转圈问题。
 5. **Passwall2 分流与防高负载卡死调优**：
-   - 预设 `default_node='_direct'`、`ProxyGame='_direct'`、`write_ipset_direct='1'`、`enable_geoview_ip='1'` 与 `udp_redir_ports='53'`，直连流量直接走 QCA NSS 千兆硬件卸载，避免 QUIC/BT-uTP 洪泛 Xray；同时向 `/etc/init.d/passwall2` 注入 `GOMEMLIMIT=110MiB`、`GOGC=40`、`GOMAXPROCS=3`，预留 1 核给内核控制面。
+   - 预设 `default_node='_direct'`、`ProxyGame='_direct'`、`write_ipset_direct='1'`、`enable_geoview_ip='1'` 与 `udp_redir_ports='53'`，直连流量直接走 QCA NSS 千兆硬件卸载，避免 QUIC/BT-uTP 洪泛 Xray；同时向 `/etc/init.d/passwall2` 注入 `GOMEMLIMIT=110MiB`、`GOGC=40`、`GOMAXPROCS=3`，向 `/etc/init.d/passwall2_server` 注入 `GOMEMLIMIT=40MiB`、`GOGC=30`、`GOMAXPROCS=2`，预留 CPU 与内存余量保障内核控制面稳定。
 6. **彻底去除 CoreMark 跑分与定时任务**：
    - 配置与构建全链路阻断 `coremark`，清除其开机与凌晨 4 点定时触发的 CPU 满载跑分任务。
 7. **内存防崩溃与防交换颠簸保护 (ZRAM)**：

@@ -199,7 +199,7 @@ if [ -f /etc/config/wireless ]; then
 		uci set wireless.\${iface}.disabled='0'
 		uci set wireless.\${iface}.isolate='0'
 		uci set wireless.\${iface}.disassoc_low_ack='0'
-		uci set wireless.\${iface}.skip_inactivity_poll='1'
+		uci set wireless.\${iface}.skip_inactivity_poll='0'
 		uci set wireless.\${iface}.max_inactivity='600'
 
 		is_5g=0
@@ -223,6 +223,7 @@ if [ -f /etc/config/wireless ]; then
 
 		if [ "\$is_5g" -eq 1 ]; then
 			# 仅 5 GHz 开启 802.11k/v；兼容移动终端的邻居报告和 BSS Transition。
+			uci set wireless.\${iface}.max_inactivity='300'
 			uci set wireless.\${iface}.ieee80211k='1'
 			uci set wireless.\${iface}.rrm_neighbor_report='1'
 			uci set wireless.\${iface}.rrm_beacon_report='1'

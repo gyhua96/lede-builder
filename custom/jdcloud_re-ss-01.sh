@@ -209,7 +209,7 @@ if [ -f /etc/config/wireless ]; then
 		uci set wireless.\${iface}.disabled='0'
 		uci set wireless.\${iface}.isolate='0'
 		uci set wireless.\${iface}.disassoc_low_ack='0'
-		uci set wireless.\${iface}.skip_inactivity_poll='1'
+		uci set wireless.\${iface}.skip_inactivity_poll='0'
 		uci set wireless.\${iface}.max_inactivity='600'
 
 		is_5g=0
@@ -233,6 +233,7 @@ if [ -f /etc/config/wireless ]; then
 
 		if [ "\$is_5g" -eq 1 ]; then
 			# 仅 5 GHz 开启 802.11k/v；关闭 wnm_sleep_mode 防止 ath11k 休眠唤醒后无流量
+			uci set wireless.\${iface}.max_inactivity='300'
 			uci set wireless.\${iface}.ieee80211k='1'
 			uci set wireless.\${iface}.rrm_neighbor_report='1'
 			uci set wireless.\${iface}.rrm_beacon_report='1'
@@ -286,6 +287,10 @@ fi
 
 if [ -f /etc/init.d/passwall2 ] && ! grep -q "GOMEMLIMIT=" /etc/init.d/passwall2; then
 	awk '/^STOP=/{print; print "export GOMEMLIMIT=110MiB"; print "export GOGC=40"; print "export GOMAXPROCS=3"; next} {print}' /etc/init.d/passwall2 > /tmp/passwall2.init && mv /tmp/passwall2.init /etc/init.d/passwall2 && chmod +x /etc/init.d/passwall2
+fi
+
+if [ -f /etc/init.d/passwall2_server ] && ! grep -q "GOMEMLIMIT=" /etc/init.d/passwall2_server; then
+	awk '/^START=/{print; print "export GOMEMLIMIT=40MiB"; print "export GOGC=30"; print "export GOMAXPROCS=2"; next} {print}' /etc/init.d/passwall2_server > /tmp/passwall2_server.init && mv /tmp/passwall2_server.init /etc/init.d/passwall2_server && chmod +x /etc/init.d/passwall2_server
 fi
 
 # 8. 对齐 SSH Banner 版本信息
