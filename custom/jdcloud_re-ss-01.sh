@@ -327,9 +327,12 @@ net.core.rmem_max=1048576
 net.core.wmem_max=1048576
 net.ipv4.tcp_rmem=4096 65536 1048576
 net.ipv4.tcp_wmem=4096 65536 1048576
-# 控制 conntrack 上限与超时，防止高并发下载撑爆连接表
+# 控制 conntrack 上限与超时，防止高并发下载/BT 死 Peer 半开连接撑爆连接表
 net.netfilter.nf_conntrack_max=32768
 net.netfilter.nf_conntrack_tcp_timeout_established=1800
+net.netfilter.nf_conntrack_tcp_timeout_syn_sent=30
+net.netfilter.nf_conntrack_tcp_timeout_fin_wait=60
+net.netfilter.nf_conntrack_tcp_timeout_time_wait=60
 net.netfilter.nf_conntrack_udp_timeout=30
 net.netfilter.nf_conntrack_udp_timeout_stream=60
 # 扩容 NSS 硬件连接表（覆盖默认 4096）
