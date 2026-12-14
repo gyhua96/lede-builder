@@ -12,7 +12,11 @@ on:
         required: false
         default: ''
       custom_ip:
-        description: '默认 LAN IP 地址'
+        description: '默认 LAN IP 地址（留空：JDCloud 默认 10.0.0.1，K2P 纯 AP 默认 10.0.0.2）'
+        required: false
+        default: ''
+      custom_gateway:
+        description: 'K2P 纯 AP 模式的上级主路由网关与 DNS 地址（默认 10.0.0.1）'
         required: false
         default: '10.0.0.1'
       custom_ssid:
@@ -107,7 +111,8 @@ jobs:
 
       - name: "4. 运行平台定制脚本注入配置 (Run Platform Custom Script: Feeds / IP / WiFi / WAN)"
         env:
-          CUSTOM_LAN_IP: ${{ github.event.inputs.custom_ip || '10.0.0.1' }}
+          CUSTOM_LAN_IP: ${{ github.event.inputs.custom_ip || (github.event.inputs.target_seed == 'phicomm_k2p' && '10.0.0.2' || '10.0.0.1') }}
+          CUSTOM_GATEWAY: ${{ github.event.inputs.custom_gateway || '10.0.0.1' }}
           CUSTOM_WIFI_SSID: ${{ github.event.inputs.custom_ssid || 'LEDE-WIFI' }}
           CUSTOM_WIFI_KEY: ${{ github.event.inputs.custom_wifi_key == null && '1234567890' || github.event.inputs.custom_wifi_key }}
           CUSTOM_WIFI_11R: ${{ github.event.inputs.custom_wifi_11r || '1' }}

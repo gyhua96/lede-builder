@@ -24,7 +24,7 @@
 
 ## 预置特性与配置
 
-1. **默认管理 IP**：`10.0.0.1`（子网掩码：`255.255.255.0`）。
+1. **默认管理 IP**：主路由 JDCloud 默认 `10.0.0.1`，副路由 K2P 纯 AP 模式默认 `10.0.0.2`（上级网关/DNS 指向 `10.0.0.1`，子网掩码 `255.255.255.0`）。
 2. **默认无线网络与防休眠掉线**：
    - WiFi 默认开启（`disabled=0`），SSID 默认为 `LEDE-WIFI`（5G 频段自动带 `_5G` 后缀）。
    - **5G 信道与漫游调优**：JDCloud 默认锁定 **48 信道**（HE80，非 DFS），K2P 默认锁定 **149 信道**（VHT80），两者天然错开同频干扰；仅在 5 GHz 开启 802.11k/v/r（over-the-air FT、`ft_over_ds=0`、`wnm_sleep_mode=0`、共享 `mobility_domain=e4a1`），并统一合入 FT PTK 延迟下装补丁；2.4 GHz 保持纯 WPA2-PSK。
@@ -52,9 +52,11 @@
 5. **零源码污染机制**：
    - IP 与 WiFi 设置通过 OpenWrt 原生 `files/etc/uci-defaults/` 机制在首次开机时自动应用并自毁。
    - 不修改上游源码的 tracked 文件，确保未来源码更新无任何 Git 冲突。
-6. **K2P 无线与漫游默认值**：
-   - K2P 使用上游开源 `mt7615e` 与 `kmod-mt7615-firmware`；其依赖会自动带入 `mt76`、`mac80211`、`cfg80211` 和所需加密模块，无需人为补装单独的 FT 内核模块。
-   - 仅在 5 GHz 开启 802.11k/v/r；802.11r 默认开启并使用 over-the-air FT。2.4 GHz 保持基础 WPA2-PSK；同时禁用 AP 隔离与低 ACK 强制断开、放宽空闲超时。
+6. **K2P 纯 AP (Dumb AP) 与防挂死稳定性加固**：
+   - 默认即**纯无线 AP 模式**：静态管理 IP `10.0.0.2`、网关/DNS 指向主路由 `10.0.0.1`，物理 WAN 口（`eth1`）并入 `br-lan` 实现全 5 口桥接，默认禁用 `wan`/`wan6`、`dnsmasq`、`odhcpd`、`firewall` 与全部纯 AP 冗余服务（`miniupnpd`/`ttyd`/`arpbind`/`wol`/`autoreboot`/`ubi-utils`）。
+   - **驱动与内存防挂死**：彻底剔除与开源 `mt7615e` 冲突的 `kmod-mtk-hnat`、`kmod-nft-offload`、`kmod-nft-fullcone`；关闭 16MB NOR Flash 日志落盘改为 256KB 纯内存环形缓冲；启用 32MB `zram-swap` 与小内存 `sysctl`（`vm.min_free_kbytes=8192`、`nf_conntrack_max=4096`）。
+   - **MT7621 硬件看门狗兜底**：预置 `/etc/init.d/hw-watchdog` 接管 `/dev/watchdog`，除监控调度/`ubus`/`br-lan`/`hostapd`（连续 3 分钟异常触发硬复位）外，有线链路 UP 时持续探测上级网关连通性（连续 5 分钟失联触发硬件硬复位），杜绝驱动静默挂死后需人工拔电。
+   - 仅在 5 GHz 开启 802.11k/v/r（over-the-air FT、`ft_over_ds=0`、`mobility_domain=e4a1`），2.4 GHz 保持基础 WPA2-PSK，全频段 `disassoc_low_ack=0` + `skip_inactivity_poll=0`。
 
 ---
 
