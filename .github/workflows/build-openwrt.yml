@@ -28,10 +28,10 @@ on:
         required: false
         default: '1234567890'
       custom_wifi_11r:
-        description: '启用 5GHz 802.11r FT 快速漫游（JDCloud/K2P 均适用；默认开启）'
+        description: '启用 5GHz 802.11r FT 快速漫游（JDCloud/K2P 异构组网默认关闭，优先 802.11k/v）'
         required: false
         type: choice
-        default: '1'
+        default: '0'
         options:
           - '0'
           - '1'

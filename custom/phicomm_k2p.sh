@@ -14,7 +14,7 @@ CUSTOM_WIFI_SSID="${CUSTOM_WIFI_SSID:-LEDE-WIFI}"
 CUSTOM_WIFI_KEY="${CUSTOM_WIFI_KEY:-1234567890}"         # 默认密码 1234567890，留空为无密码
 CUSTOM_WIFI_ENCRYPTION="${CUSTOM_WIFI_ENCRYPTION:-psk2}" # 默认 psk2 (WPA2-PSK) 加密
 CUSTOM_WIFI_ENABLE="${CUSTOM_WIFI_ENABLE:-0}"           # 0=开启无线, 1=禁用
-CUSTOM_WIFI_11R="${CUSTOM_WIFI_11R:-1}"                 # 5 GHz 默认启用 802.11r FT（与主路由共享漫游域）
+CUSTOM_WIFI_11R="${CUSTOM_WIFI_11R:-0}"                 # 5 GHz 802.11r FT 快速漫游（异构跨内核组网默认关闭，与主路由保持一致）
 CUSTOM_HOSTNAME="${CUSTOM_HOSTNAME:-K2P-AP}"
 CUSTOM_TIMEZONE="${CUSTOM_TIMEZONE:-CST-8}"
 CUSTOM_ZONENAME="${CUSTOM_ZONENAME:-Asia/Shanghai}"
@@ -251,7 +251,8 @@ if [ -f /etc/config/wireless ]; then
 		fi
 
 		if [ "\$is_5g" -eq 1 ]; then
-			# 仅 5 GHz 开启 802.11k/v；兼容移动终端的邻居报告和 BSS Transition。
+			# 仅 5 GHz 开启 802.11k/v 与 disassoc_low_ack=1（快速释放静默漫游离开的僵尸 STA）
+			uci set wireless.\${iface}.disassoc_low_ack='1'
 			uci set wireless.\${iface}.max_inactivity='300'
 			uci set wireless.\${iface}.ieee80211k='1'
 			uci set wireless.\${iface}.rrm_neighbor_report='1'

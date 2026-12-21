@@ -12,7 +12,7 @@ CUSTOM_WIFI_SSID="${CUSTOM_WIFI_SSID:-LEDE-WIFI}"
 CUSTOM_WIFI_KEY="${CUSTOM_WIFI_KEY:-1234567890}"         # 默认密码 1234567890，留空为无密码
 CUSTOM_WIFI_ENCRYPTION="${CUSTOM_WIFI_ENCRYPTION:-psk2}" # 默认 psk2 (WPA2-PSK) 加密
 CUSTOM_WIFI_ENABLE="${CUSTOM_WIFI_ENABLE:-0}"           # 0=开启无线, 1=禁用
-CUSTOM_WIFI_11R="${CUSTOM_WIFI_11R:-1}"                 # 5 GHz 802.11r FT 快速漫游（与 K2P 保持一致）
+CUSTOM_WIFI_11R="${CUSTOM_WIFI_11R:-0}"                 # 5 GHz 802.11r FT 快速漫游（异构跨内核组网默认关闭，可按需开启）
 CUSTOM_HOSTNAME="${CUSTOM_HOSTNAME:-LEDE-Router}"
 CUSTOM_TIMEZONE="${CUSTOM_TIMEZONE:-CST-8}"
 CUSTOM_ZONENAME="${CUSTOM_ZONENAME:-Asia/Shanghai}"
@@ -81,6 +81,26 @@ fi
 HOSTAPD_BASIC_CONF="${TARGET_DIR}/package/network/services/hostapd/files/hostapd-basic.config"
 if [ -f "${HOSTAPD_BASIC_CONF}" ]; then
     sed -i 's/#CONFIG_WNM=y/CONFIG_WNM=y/' "${HOSTAPD_BASIC_CONF}"
+fi
+
+# ------------------------------------------------------------------------------
+# 2b. 启用 qca-nss-ecm 桥接漫游 FDB 迁移回调 (ECM_BAND_STEERING_ENABLE=y)：
+#     对齐上游 qosmio/nss-packages (commit 8fb422e4)，让 ecm.ko 注册
+#     br_fdb_update_register_notify / br_fdb_register_notify；终端在主路由 wlan0 与
+#     外部 AP (如 K2P 所在的 lan2) 间漫游时，内核态立即失效该 MAC 的旧端口 NSS 加速流，
+#     避免回包继续发往旧端口导致 10 秒+ 断流卡顿，同时保留千兆 NSS 硬件卸载。
+# ------------------------------------------------------------------------------
+ECM_MAKEFILE="${TARGET_DIR}/package/qca/qca-nss-ecm/Makefile"
+if [ -f "${ECM_MAKEFILE}" ]; then
+    echo "[*] [2b/4] 启用 qca-nss-ecm ECM_BAND_STEERING_ENABLE=y (桥接 FDB 漫游清流)..."
+    sed -i 's/ECM_BAND_STEERING_ENABLE=n/ECM_BAND_STEERING_ENABLE=y/' "${ECM_MAKEFILE}"
+    if ! grep -q 'ECM_BAND_STEERING_ENABLE=y' "${ECM_MAKEFILE}"; then
+        echo "[-] 未能在 ${ECM_MAKEFILE} 中启用 ECM_BAND_STEERING_ENABLE=y，拒绝生成未修复的 JDCloud 固件" >&2
+        exit 1
+    fi
+else
+    echo "[-] 找不到 ${ECM_MAKEFILE}，拒绝生成未修复的 JDCloud 固件" >&2
+    exit 1
 fi
 
 # ------------------------------------------------------------------------------
@@ -232,7 +252,8 @@ if [ -f /etc/config/wireless ]; then
 		fi
 
 		if [ "\$is_5g" -eq 1 ]; then
-			# 仅 5 GHz 开启 802.11k/v；关闭 wnm_sleep_mode 防止 ath11k 休眠唤醒后无流量
+			# 仅 5 GHz 开启 802.11k/v 与 disassoc_low_ack=1（快速释放静默漫游离开的僵尸 STA）；关闭 wnm_sleep_mode 防止 ath11k 休眠唤醒后无流量
+			uci set wireless.\${iface}.disassoc_low_ack='1'
 			uci set wireless.\${iface}.max_inactivity='300'
 			uci set wireless.\${iface}.ieee80211k='1'
 			uci set wireless.\${iface}.rrm_neighbor_report='1'

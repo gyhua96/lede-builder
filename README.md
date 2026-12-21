@@ -27,12 +27,12 @@
 1. **默认管理 IP**：主路由 JDCloud 默认 `10.0.0.1`，副路由 K2P 纯 AP 模式默认 `10.0.0.2`（上级网关/DNS 指向 `10.0.0.1`，子网掩码 `255.255.255.0`）。
 2. **默认无线网络与防休眠掉线**：
    - WiFi 默认开启（`disabled=0`），SSID 默认为 `LEDE-WIFI`（5G 频段自动带 `_5G` 后缀）。
-   - **5G 信道与漫游调优**：JDCloud 默认锁定 **48 信道**（HE80，非 DFS），K2P 默认锁定 **149 信道**（VHT80），两者天然错开同频干扰；仅在 5 GHz 开启 802.11k/v/r（over-the-air FT、`ft_over_ds=0`、`wnm_sleep_mode=0`、共享 `mobility_domain=e4a1`），并统一合入 FT PTK 延迟下装补丁；2.4 GHz 保持纯 WPA2-PSK。
+   - **5G 信道与漫游调优**：JDCloud 默认锁定 **48 信道**（HE80，非 DFS），K2P 默认锁定 **149 信道**（VHT80），两者天然错开同频干扰；仅在 5 GHz 开启 802.11k/v（`wnm_sleep_mode=0`），异构跨内核组网下 802.11r 默认关闭（`custom_wifi_11r=0`，可在 Workflow 按需开启，已预置 FT PTK 延迟下装补丁）；2.4 GHz 保持纯 WPA2-PSK。
    - 默认使用 `psk2` 加密，密码为 `1234567890`（支持在 Workflow 中自定义或留空设为无密码）。
-   - **防待机掉线调优**：禁用低应答暴力断开（`disassoc_low_ack=0`）、保留空闲轮询探测（`skip_inactivity_poll=0`，超时先发 Null Data 探测确认真实掉线而非直接强踢休眠终端）、5G 离线超时 5 分钟 / 2.4G 放宽至 10 分钟（`max_inactivity=300/600`），根治机顶盒/音箱/手机息屏待机被踢断网。
+   - **防待机掉线与快速清僵尸 STA 调优**：2.4G IoT 保持 `disassoc_low_ack=0` + `max_inactivity=600` 防止息屏/休眠设备被误踢；5G 启用 `disassoc_low_ack=1` + `max_inactivity=300` 快速释放静默漫游离开的旧 STA；全频段保留空闲轮询探测（`skip_inactivity_poll=0`，超时先发 Null Data 探测确认真实掉线而非直接强踢）。
 3. **WAN 口支持 PPPoE / DHCP 与千兆硬件卸载协同**：
    - 默认通过 DHCP 上网；在 Actions 中传入 `wan_proto=pppoe` 及宽带账号密码即可刷机自动拨号，预设 `keepalive='5 5'`。
-   - **QCA NSS 千兆硬件卸载**：JDCloud 保留 `CONFIG_KERNEL_DEBUG_FS=y` 供 `qca-nss-ecm` 正常设置 `accel_delay_pkts=24` 与 Wi-Fi 重定向，同时关闭与之冲突的 `firewall4` 软件/硬件 `flow_offloading` 与树外 `fullcone` NAT，避免与 Passwall2 产生卸载冲突。
+   - **QCA NSS 千兆硬件卸载与多 AP 漫游修复**：JDCloud 保留 `CONFIG_KERNEL_DEBUG_FS=y` 供 `qca-nss-ecm` 正常运行，并在构建期为 `qca-nss-ecm` 启用 **`ECM_BAND_STEERING_ENABLE=y`**（对齐上游 `qosmio/nss-packages` 提交 `8fb422e4`），让 `ecm.ko` 注册 `br_fdb_update_register_notify` 桥接端口迁移回调，根治终端在主路由 `wlan0` 与外部 AP（如 K2P）间漫游时 NSS 加速流残留旧端口导致的 10 秒+ 断流卡顿；同时关闭与之冲突的 `firewall4` 软件/硬件 `flow_offloading` 与树外 `fullcone` NAT，避免与 Passwall2 产生卸载冲突。
 4. **IPv6 协议栈防假死优化**：
    - 调整路由通告周期至 `ra_mininterval='30'`、`ra_maxinterval='90'`，关闭严格源路由过滤（`sourcefilter='0'`），在避免高频组播唤醒无线终端的同时解决运营商换前缀后无网转圈问题。
 5. **Passwall2 分流与防高负载卡死调优**：
@@ -56,7 +56,7 @@
    - 默认即**纯无线 AP 模式**：静态管理 IP `10.0.0.2`、网关/DNS 指向主路由 `10.0.0.1`，物理 WAN 口（`eth1`）并入 `br-lan` 实现全 5 口桥接，默认禁用 `wan`/`wan6`、`dnsmasq`、`odhcpd`、`firewall` 与全部纯 AP 冗余服务（`miniupnpd`/`ttyd`/`arpbind`/`wol`/`autoreboot`/`ubi-utils`）。
    - **驱动与内存防挂死**：彻底剔除与开源 `mt7615e` 冲突的 `kmod-mtk-hnat`、`kmod-nft-offload`、`kmod-nft-fullcone`；关闭 16MB NOR Flash 日志落盘改为 256KB 纯内存环形缓冲；启用 32MB `zram-swap` 与小内存 `sysctl`（`vm.min_free_kbytes=8192`、`nf_conntrack_max=4096`）。
    - **MT7621 硬件看门狗兜底**：预置 `/etc/init.d/hw-watchdog` 接管 `/dev/watchdog`，除监控调度/`ubus`/`br-lan`/`hostapd`（连续 3 分钟异常触发硬复位）外，有线链路 UP 时持续探测上级网关连通性（连续 5 分钟失联触发硬件硬复位），杜绝驱动静默挂死后需人工拔电。
-   - 仅在 5 GHz 开启 802.11k/v/r（over-the-air FT、`ft_over_ds=0`、`mobility_domain=e4a1`），2.4 GHz 保持基础 WPA2-PSK，全频段 `disassoc_low_ack=0` + `skip_inactivity_poll=0`。
+   - 仅在 5 GHz 开启 802.11k/v 与 `disassoc_low_ack=1`（802.11r 默认关闭、可按需开启），2.4 GHz 保持基础 WPA2-PSK 与 `disassoc_low_ack=0`，全频段 `skip_inactivity_poll=0`。
 
 ---
 
