@@ -31,7 +31,7 @@ echo "  [JDCloud RE-SS-01] 执行定制脚本与环境配置注入"
 echo "=========================================================="
 echo "源码目录:    ${TARGET_DIR}"
 echo "默认管理 IP: ${CUSTOM_LAN_IP} (${CUSTOM_NETMASK})"
-echo "默认 WiFi:   ${CUSTOM_WIFI_SSID} (5G 锁定 48 信道，与 K2P 149 信道错开)"
+echo "默认 WiFi:   ${CUSTOM_WIFI_SSID} (5G 锁定 40 信道，与 K2P 161 信道错开)"
 echo "WAN 口协议:  ${WAN_PROTO}"
 echo "系统主机名:  ${CUSTOM_HOSTNAME}"
 echo "=========================================================="
@@ -117,8 +117,13 @@ fi
 # ------------------------------------------------------------------------------
 echo "[*] [4/4] 正在注入京东云 AX1800 Pro 开机自启动优化配置..."
 OVERLAY_DIR="${TARGET_DIR}/files/etc/uci-defaults"
-mkdir -p "${OVERLAY_DIR}"
+mkdir -p "${OVERLAY_DIR}" "${TARGET_DIR}/files/etc/rc.d"
 rm -f "${OVERLAY_DIR}/99-custom-settings"
+
+# qca-nss-ecm.init 头部刻意用双空格 shebang 规避 OpenWrt 构建期自动 enable，
+# 导致仅在 S10boot(uci-defaults) 中执行 enable 时首次刷机开机不会拉起。
+# 预先内置 S19qca-nss-ecm 软链接，确保刷机首启即可按 START=19 自动加载 NSS ECM。
+ln -sf "../init.d/qca-nss-ecm" "${TARGET_DIR}/files/etc/rc.d/S19qca-nss-ecm"
 
 SETTING_SCRIPT="${OVERLAY_DIR}/zzzz-custom-settings"
 
@@ -181,7 +186,7 @@ uci -q batch <<-UCI_SYS
 UCI_SYS
 uci commit system
 
-# 6. 默认开启并配置 WiFi（高通 Wi-Fi 6 架构，5G 锁定 48 非 DFS 信道与 K2P 149 错开，仅 5G 启用 802.11k/v 无缝漫游）
+# 6. 默认开启并配置 WiFi（高通 Wi-Fi 6 架构，5G 锁定 40 非 DFS 信道与 K2P 161 错开，仅 5G 启用 802.11k/v 无缝漫游）
 if [ ! -f /etc/config/wireless ]; then
 	/sbin/wifi config 2>/dev/null || true
 fi
@@ -201,7 +206,7 @@ if [ -f /etc/config/wireless ]; then
 		fi
 
 		if [ "\$is_5g" -eq 1 ]; then
-			uci set wireless.\${dev}.channel='48'
+			uci set wireless.\${dev}.channel='40'
 			if echo "\$htmode" | grep -q -E 'HE'; then
 				uci set wireless.\${dev}.htmode='HE80'
 			else

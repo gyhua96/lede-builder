@@ -30,7 +30,7 @@ echo "源码目录:    ${TARGET_DIR}"
 echo "运行模式:    纯无线 AP (Dumb AP，全 5 口桥接 br-lan)"
 echo "默认管理 IP: ${CUSTOM_LAN_IP} (${CUSTOM_NETMASK})"
 echo "上级网关/DNS: ${CUSTOM_GATEWAY} / ${CUSTOM_DNS}"
-echo "默认 WiFi:   ${CUSTOM_WIFI_SSID} (5G 锁定 149 信道)"
+echo "默认 WiFi:   ${CUSTOM_WIFI_SSID} (5G 锁定 161 信道)"
 echo "系统主机名:  ${CUSTOM_HOSTNAME}"
 echo "=========================================================="
 
@@ -179,7 +179,7 @@ if [ -x /etc/init.d/zram ]; then
 	/etc/init.d/zram enable 2>/dev/null || true
 fi
 
-# 6. 默认开启并配置 WiFi（开源 mt7615e 驱动，5G 锁定 149 高频纯净信道，仅 5G 启用 802.11k/v 无缝漫游）
+# 6. 默认开启并配置 WiFi（开源 mt7615e 驱动，5G 锁定 161 高频纯净信道，仅 5G 启用 802.11k/v 无缝漫游）
 if [ ! -f /etc/config/wireless ]; then
 	/sbin/wifi config 2>/dev/null || true
 fi
@@ -199,7 +199,7 @@ if [ -f /etc/config/wireless ]; then
 		fi
 
 		if [ "\$is_5g" -eq 1 ]; then
-			uci set wireless.\${dev}.channel='149'
+			uci set wireless.\${dev}.channel='161'
 			uci set wireless.\${dev}.htmode='VHT80'
 		else
 			if [ "\${channel:-0}" -gt 14 ] 2>/dev/null || [ "\${channel:-0}" -le 0 ] 2>/dev/null; then
