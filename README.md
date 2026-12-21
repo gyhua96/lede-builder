@@ -27,7 +27,7 @@
 1. **默认管理 IP**：主路由 JDCloud 默认 `10.0.0.1`，副路由 K2P 纯 AP 模式默认 `10.0.0.2`（上级网关/DNS 指向 `10.0.0.1`，子网掩码 `255.255.255.0`）。
 2. **默认无线网络与防休眠掉线**：
    - WiFi 默认开启（`disabled=0`），SSID 默认为 `LEDE-WIFI`（5G 频段自动带 `_5G` 后缀）。
-   - **5G 信道与漫游调优**：JDCloud 默认锁定 **48 信道**（HE80，非 DFS），K2P 默认锁定 **149 信道**（VHT80），两者天然错开同频干扰；仅在 5 GHz 开启 802.11k/v（`wnm_sleep_mode=0`），异构跨内核组网下 802.11r 默认关闭（`custom_wifi_11r=0`，可在 Workflow 按需开启，已预置 FT PTK 延迟下装补丁）；2.4 GHz 保持纯 WPA2-PSK。
+   - **5G 信道与统一无缝漫游调优**：JDCloud 默认锁定 **48 信道**（HE80，非 DFS），K2P 默认锁定 **149 信道**（VHT80），两者天然错开同频干扰；主副路由 5 GHz 统一采用 **802.11k/v 无缝漫游配置**（`ieee80211k=1`、`rrm_neighbor_report=1`、`rrm_beacon_report=1`、`bss_transition=1`、`wnm_sleep_mode=0`、`ieee80211r=0`），避免异构跨内核（`ath11k` 6.12 ↔ `mt7615e` 5.10）组网下 802.11r FT 兼容性断流；2.4 GHz 统一保持纯 WPA2-PSK。
    - 默认使用 `psk2` 加密，密码为 `1234567890`（支持在 Workflow 中自定义或留空设为无密码）。
    - **防待机掉线与快速清僵尸 STA 调优**：2.4G IoT 保持 `disassoc_low_ack=0` + `max_inactivity=600` 防止息屏/休眠设备被误踢；5G 启用 `disassoc_low_ack=1` + `max_inactivity=300` 快速释放静默漫游离开的旧 STA；全频段保留空闲轮询探测（`skip_inactivity_poll=0`，超时先发 Null Data 探测确认真实掉线而非直接强踢）。
 3. **WAN 口支持 PPPoE / DHCP 与千兆硬件卸载协同**：
@@ -56,7 +56,7 @@
    - 默认即**纯无线 AP 模式**：静态管理 IP `10.0.0.2`、网关/DNS 指向主路由 `10.0.0.1`，物理 WAN 口（`eth1`）并入 `br-lan` 实现全 5 口桥接，默认禁用 `wan`/`wan6`、`dnsmasq`、`odhcpd`、`firewall` 与全部纯 AP 冗余服务（`miniupnpd`/`ttyd`/`arpbind`/`wol`/`autoreboot`/`ubi-utils`）。
    - **驱动与内存防挂死**：彻底剔除与开源 `mt7615e` 冲突的 `kmod-mtk-hnat`、`kmod-nft-offload`、`kmod-nft-fullcone`；关闭 16MB NOR Flash 日志落盘改为 256KB 纯内存环形缓冲；启用 32MB `zram-swap` 与小内存 `sysctl`（`vm.min_free_kbytes=8192`、`nf_conntrack_max=4096`）。
    - **MT7621 硬件看门狗兜底**：预置 `/etc/init.d/hw-watchdog` 接管 `/dev/watchdog`，除监控调度/`ubus`/`br-lan`/`hostapd`（连续 3 分钟异常触发硬复位）外，有线链路 UP 时持续探测上级网关连通性（连续 5 分钟失联触发硬件硬复位），杜绝驱动静默挂死后需人工拔电。
-   - 仅在 5 GHz 开启 802.11k/v 与 `disassoc_low_ack=1`（802.11r 默认关闭、可按需开启），2.4 GHz 保持基础 WPA2-PSK 与 `disassoc_low_ack=0`，全频段 `skip_inactivity_poll=0`。
+   - 5 GHz 与主路由完全统一漫游配置（802.11k/v 开启、802.11r 关闭、`disassoc_low_ack=1`、`max_inactivity=300`），2.4 GHz 保持基础 WPA2-PSK 与 `disassoc_low_ack=0`、`max_inactivity=600`，全频段 `skip_inactivity_poll=0`。
 
 ---
 

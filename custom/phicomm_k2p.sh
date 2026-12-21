@@ -14,7 +14,6 @@ CUSTOM_WIFI_SSID="${CUSTOM_WIFI_SSID:-LEDE-WIFI}"
 CUSTOM_WIFI_KEY="${CUSTOM_WIFI_KEY:-1234567890}"         # 默认密码 1234567890，留空为无密码
 CUSTOM_WIFI_ENCRYPTION="${CUSTOM_WIFI_ENCRYPTION:-psk2}" # 默认 psk2 (WPA2-PSK) 加密
 CUSTOM_WIFI_ENABLE="${CUSTOM_WIFI_ENABLE:-0}"           # 0=开启无线, 1=禁用
-CUSTOM_WIFI_11R="${CUSTOM_WIFI_11R:-0}"                 # 5 GHz 802.11r FT 快速漫游（异构跨内核组网默认关闭，与主路由保持一致）
 CUSTOM_HOSTNAME="${CUSTOM_HOSTNAME:-K2P-AP}"
 CUSTOM_TIMEZONE="${CUSTOM_TIMEZONE:-CST-8}"
 CUSTOM_ZONENAME="${CUSTOM_ZONENAME:-Asia/Shanghai}"
@@ -180,7 +179,7 @@ if [ -x /etc/init.d/zram ]; then
 	/etc/init.d/zram enable 2>/dev/null || true
 fi
 
-# 6. 默认开启并配置 WiFi（开源 mt7615e 驱动，5G 锁定 149 高频纯净信道，仅 5G 启用 802.11k/v/r 漫游）
+# 6. 默认开启并配置 WiFi（开源 mt7615e 驱动，5G 锁定 149 高频纯净信道，仅 5G 启用 802.11k/v 无缝漫游）
 if [ ! -f /etc/config/wireless ]; then
 	/sbin/wifi config 2>/dev/null || true
 fi
@@ -251,7 +250,9 @@ if [ -f /etc/config/wireless ]; then
 		fi
 
 		if [ "\$is_5g" -eq 1 ]; then
-			# 仅 5 GHz 开启 802.11k/v 与 disassoc_low_ack=1（快速释放静默漫游离开的僵尸 STA）
+			# 5 GHz 统一无缝漫游配置（与 JDCloud 主路由完全对齐）：
+			# 开启 802.11k/v + disassoc_low_ack=1（快速释放静默漫游离开的僵尸 STA），
+			# 关闭 wnm_sleep_mode 与 802.11r（避免异构跨内核 FT 兼容断流）
 			uci set wireless.\${iface}.disassoc_low_ack='1'
 			uci set wireless.\${iface}.max_inactivity='300'
 			uci set wireless.\${iface}.ieee80211k='1'
@@ -259,20 +260,14 @@ if [ -f /etc/config/wireless ]; then
 			uci set wireless.\${iface}.rrm_beacon_report='1'
 			uci set wireless.\${iface}.bss_transition='1'
 			uci set wireless.\${iface}.wnm_sleep_mode='0'
-
-			# 802.11r 快速漫游：使用 over-the-air FT (ft_over_ds=0)，与主路由共享 mobility_domain
-			uci set wireless.\${iface}.ieee80211r='${CUSTOM_WIFI_11R}'
-			if [ '${CUSTOM_WIFI_11R}' = '1' ]; then
-				uci set wireless.\${iface}.ft_over_ds='0'
-				uci set wireless.\${iface}.ft_psk_generate_local='1'
-				uci set wireless.\${iface}.mobility_domain='e4a1'
-			else
-				uci -q delete wireless.\${iface}.ft_over_ds
-				uci -q delete wireless.\${iface}.ft_psk_generate_local
-				uci -q delete wireless.\${iface}.mobility_domain
-			fi
+			uci set wireless.\${iface}.ieee80211r='0'
+			uci -q delete wireless.\${iface}.ft_over_ds
+			uci -q delete wireless.\${iface}.ft_psk_generate_local
+			uci -q delete wireless.\${iface}.mobility_domain
 		else
-			# 2.4 GHz 留在纯 WPA2-PSK，避免 IoT 因 k/v/r 扩展 IE 断开。
+			# 2.4 GHz 统一留在纯 WPA2-PSK（与 JDCloud 主路由完全对齐），避免 IoT 设备因 k/v/r 扩展 IE 断开
+			uci set wireless.\${iface}.disassoc_low_ack='0'
+			uci set wireless.\${iface}.max_inactivity='600'
 			uci set wireless.\${iface}.ieee80211k='0'
 			uci set wireless.\${iface}.rrm_neighbor_report='0'
 			uci set wireless.\${iface}.rrm_beacon_report='0'

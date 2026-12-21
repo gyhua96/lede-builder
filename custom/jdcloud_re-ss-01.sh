@@ -12,7 +12,6 @@ CUSTOM_WIFI_SSID="${CUSTOM_WIFI_SSID:-LEDE-WIFI}"
 CUSTOM_WIFI_KEY="${CUSTOM_WIFI_KEY:-1234567890}"         # 默认密码 1234567890，留空为无密码
 CUSTOM_WIFI_ENCRYPTION="${CUSTOM_WIFI_ENCRYPTION:-psk2}" # 默认 psk2 (WPA2-PSK) 加密
 CUSTOM_WIFI_ENABLE="${CUSTOM_WIFI_ENABLE:-0}"           # 0=开启无线, 1=禁用
-CUSTOM_WIFI_11R="${CUSTOM_WIFI_11R:-0}"                 # 5 GHz 802.11r FT 快速漫游（异构跨内核组网默认关闭，可按需开启）
 CUSTOM_HOSTNAME="${CUSTOM_HOSTNAME:-LEDE-Router}"
 CUSTOM_TIMEZONE="${CUSTOM_TIMEZONE:-CST-8}"
 CUSTOM_ZONENAME="${CUSTOM_ZONENAME:-Asia/Shanghai}"
@@ -182,7 +181,7 @@ uci -q batch <<-UCI_SYS
 UCI_SYS
 uci commit system
 
-# 6. 默认开启并配置 WiFi（高通 Wi-Fi 6 架构，5G 锁定 48 非 DFS 信道与 K2P 149 错开，仅 5G 启用 802.11k/v/r）
+# 6. 默认开启并配置 WiFi（高通 Wi-Fi 6 架构，5G 锁定 48 非 DFS 信道与 K2P 149 错开，仅 5G 启用 802.11k/v 无缝漫游）
 if [ ! -f /etc/config/wireless ]; then
 	/sbin/wifi config 2>/dev/null || true
 fi
@@ -252,7 +251,9 @@ if [ -f /etc/config/wireless ]; then
 		fi
 
 		if [ "\$is_5g" -eq 1 ]; then
-			# 仅 5 GHz 开启 802.11k/v 与 disassoc_low_ack=1（快速释放静默漫游离开的僵尸 STA）；关闭 wnm_sleep_mode 防止 ath11k 休眠唤醒后无流量
+			# 5 GHz 统一无缝漫游配置（与 K2P 完全对齐）：
+			# 开启 802.11k/v + disassoc_low_ack=1（快速释放静默漫游离开的僵尸 STA），
+			# 关闭 wnm_sleep_mode 与 802.11r（避免异构跨内核 FT 兼容断流）
 			uci set wireless.\${iface}.disassoc_low_ack='1'
 			uci set wireless.\${iface}.max_inactivity='300'
 			uci set wireless.\${iface}.ieee80211k='1'
@@ -260,20 +261,14 @@ if [ -f /etc/config/wireless ]; then
 			uci set wireless.\${iface}.rrm_beacon_report='1'
 			uci set wireless.\${iface}.bss_transition='1'
 			uci set wireless.\${iface}.wnm_sleep_mode='0'
-
-			# 802.11r 快速漫游：使用 over-the-air FT (ft_over_ds=0)，与 K2P 共享 mobility_domain
-			uci set wireless.\${iface}.ieee80211r='${CUSTOM_WIFI_11R}'
-			if [ '${CUSTOM_WIFI_11R}' = '1' ]; then
-				uci set wireless.\${iface}.ft_over_ds='0'
-				uci set wireless.\${iface}.ft_psk_generate_local='1'
-				uci set wireless.\${iface}.mobility_domain='e4a1'
-			else
-				uci -q delete wireless.\${iface}.ft_over_ds
-				uci -q delete wireless.\${iface}.ft_psk_generate_local
-				uci -q delete wireless.\${iface}.mobility_domain
-			fi
+			uci set wireless.\${iface}.ieee80211r='0'
+			uci -q delete wireless.\${iface}.ft_over_ds
+			uci -q delete wireless.\${iface}.ft_psk_generate_local
+			uci -q delete wireless.\${iface}.mobility_domain
 		else
-			# 2.4 GHz 留在纯 WPA2-PSK，避免 IoT 设备因 k/v/r 扩展 IE 断开
+			# 2.4 GHz 统一留在纯 WPA2-PSK（与 K2P 完全对齐），避免 IoT 设备因 k/v/r 扩展 IE 断开
+			uci set wireless.\${iface}.disassoc_low_ack='0'
+			uci set wireless.\${iface}.max_inactivity='600'
 			uci set wireless.\${iface}.ieee80211k='0'
 			uci set wireless.\${iface}.rrm_neighbor_report='0'
 			uci set wireless.\${iface}.rrm_beacon_report='0'
